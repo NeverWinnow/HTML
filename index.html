@@ -2,31 +2,13 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>กระดานประกาศ</title>
 <style>
-:root{
-  --bg:#f6f5f1; --card:#ffffff; --text:#1f1d1a; --muted:#7a766e; --line:#e4e1d9;
-  --accent:#d9480f; --accent-text:#ffffff; --live:#2f9e44;
-  box-sizing:border-box;
-  padding-top:env(safe-area-inset-top,0px);
-  padding-bottom:env(safe-area-inset-bottom,0px);
-  color-scheme:light;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){
-    --bg:#181715; --card:#232220; --text:#f1efea; --muted:#9b968c; --line:#34322e;
-    --accent:#ff8a4c; --accent-text:#1a1008; --live:#51cf66; color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#181715; --card:#232220; --text:#f1efea; --muted:#9b968c; --line:#34322e;
-  --accent:#ff8a4c; --accent-text:#1a1008; --live:#51cf66; color-scheme:dark;
-}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
+:root{--bg:#f6f5f1;--card:#fff;--text:#1f1d1a;--muted:#7a766e;--line:#e4e1d9;--accent:#d9480f;--accent-text:#fff;--live:#2f9e44;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#181715;--card:#232220;--text:#f1efea;--muted:#9b968c;--line:#34322e;--accent:#ff8a4c;--accent-text:#1a1008;--live:#51cf66;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);
-  font-family:"Noto Sans Thai","Sarabun",system-ui,-apple-system,sans-serif;line-height:1.55}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Noto Sans Thai","Sarabun",system-ui,sans-serif;line-height:1.55}
 main{max-width:640px;margin:0 auto;padding:20px 16px 40px}
 header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 h1{font-size:1.4rem;margin:0}
@@ -36,22 +18,19 @@ h1{font-size:1.4rem;margin:0}
 @keyframes pulse{50%{opacity:.35}}
 .compose,.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
 .compose{margin-bottom:20px}
-input,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);
-  border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+input,textarea{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
 textarea{min-height:84px;resize:vertical}
-input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+input:focus,textarea:focus{outline:2px solid var(--accent)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .count{font-size:.8rem;color:var(--muted)}
-button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 18px;
-  background:var(--accent);color:var(--accent-text);font-weight:600}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 18px;background:var(--accent);color:var(--accent-text);font-weight:600}
 button:disabled{opacity:.5;cursor:not-allowed}
-button.del{background:transparent;color:var(--muted);padding:2px 8px;font-weight:400;font-size:.8rem}
 #list{display:flex;flex-direction:column;gap:12px}
 .item.fresh{animation:pop .6s ease}
 @keyframes pop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
-.meta{display:flex;justify-content:space-between;align-items:center;font-size:.8rem;color:var(--muted);margin-bottom:4px}
+.meta{font-size:.8rem;color:var(--muted);margin-bottom:4px}
 .msg{white-space:pre-wrap;word-break:break-word}
-.note{color:var(--muted);text-align:center;padding:24px 0;font-size:.95rem}
+.note{color:var(--muted);text-align:center;padding:24px 0}
 .err{color:var(--accent);font-size:.85rem;min-height:1.2em;margin:6px 0 0}
 </style>
 </head>
@@ -61,113 +40,77 @@ button.del{background:transparent;color:var(--muted);padding:2px 8px;font-weight
     <h1>📢 กระดานประกาศ</h1>
     <div class="live" id="live"><span class="dot"></span><span id="liveText">กำลังเชื่อมต่อ…</span></div>
   </header>
-
-  <section class="compose" id="compose" hidden>
+  <section class="compose">
     <input id="name" maxlength="30" placeholder="ชื่อผู้ประกาศ (ไม่ใส่ก็ได้)">
     <textarea id="text" maxlength="500" placeholder="พิมพ์ประกาศที่นี่…"></textarea>
-    <div class="row">
-      <span class="count" id="count">0 / 500</span>
-      <button id="send" disabled>ประกาศ</button>
-    </div>
+    <div class="row"><span class="count" id="count">0 / 500</span><button id="send" disabled>ประกาศ</button></div>
     <p class="err" id="err"></p>
   </section>
-
   <div id="list"><p class="note">กำลังโหลดประกาศ…</p></div>
 </main>
 
-<script>
-(function(){
-  var $ = function(id){return document.getElementById(id)};
-  var listEl = $("list"), liveEl = $("live"), liveText = $("liveText");
-  var textEl = $("text"), nameEl = $("name"), sendEl = $("send"), errEl = $("err");
-  var canEdit = false, seen = {}, firstLoad = true, timer = null;
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-  try { nameEl.value = localStorage.getItem("ann-name") || ""; } catch(e){}
+// ===== วางค่า config จาก Firebase ตรงนี้ =====
+const firebaseConfig = {
+  apiKey: "ใส่ของคุณ",
+  authDomain: "ใส่ของคุณ",
+  projectId: "ใส่ของคุณ",
+  appId: "ใส่ของคุณ"
+};
+// ============================================
 
-  function fmt(ts){
-    try {
-      return new Date(ts).toLocaleString("th-TH",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-    } catch(e){ return ""; }
-  }
+const $ = id => document.getElementById(id);
+const listEl = $("list"), liveEl = $("live"), textEl = $("text"), nameEl = $("name"), sendEl = $("send"), errEl = $("err");
+const setLive = (on, t) => { liveEl.classList.toggle("on", on); $("liveText").textContent = t; };
+const note = t => { listEl.textContent = ""; const p = document.createElement("p"); p.className = "note"; p.textContent = t; listEl.appendChild(p); };
 
-  function render(docs, col){
+nameEl.value = localStorage.getItem("ann-name") || "";
+
+if (firebaseConfig.apiKey === "ใส่ของคุณ") {
+  setLive(false, "ยังไม่ตั้งค่า");
+  note("ยังไม่ได้ใส่ค่า firebaseConfig ในไฟล์ index.html");
+} else {
+  const db = getFirestore(initializeApp(firebaseConfig));
+  const col = collection(db, "announcements");
+  const seen = new Set(); let first = true;
+
+  onSnapshot(query(col, orderBy("ts", "desc"), limit(50)), snap => {
     listEl.textContent = "";
-    if(!docs.length){
-      var p = document.createElement("p"); p.className = "note";
-      p.textContent = "ยังไม่มีประกาศ ลองพิมพ์อันแรกได้เลย"; listEl.appendChild(p); return;
-    }
-    docs.forEach(function(d){
-      var v = d.data() || {};
-      var card = document.createElement("article"); card.className = "item";
-      if(!firstLoad && !seen[d.id]) card.classList.add("fresh");
-      seen[d.id] = 1;
-      var meta = document.createElement("div"); meta.className = "meta";
-      var who = document.createElement("span");
-      who.textContent = (v.name || "ไม่ระบุชื่อ") + " · " + fmt(v.ts);
-      meta.appendChild(who);
-      if(canEdit){
-        var del = document.createElement("button"); del.className = "del"; del.textContent = "ลบ";
-        del.onclick = function(){ col.doc(d.id).delete().catch(function(){}); };
-        meta.appendChild(del);
-      }
-      var body = document.createElement("div"); body.className = "msg"; body.textContent = v.text || "";
-      card.appendChild(meta); card.appendChild(body); listEl.appendChild(card);
+    if (snap.empty) note("ยังไม่มีประกาศ ลองพิมพ์อันแรกได้เลย");
+    snap.forEach(d => {
+      const v = d.data();
+      const card = document.createElement("article"); card.className = "item";
+      if (!first && !seen.has(d.id)) card.classList.add("fresh");
+      seen.add(d.id);
+      const meta = document.createElement("div"); meta.className = "meta";
+      const t = v.ts ? v.ts.toDate().toLocaleString("th-TH", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"}) : "เมื่อครู่";
+      meta.textContent = (v.name || "ไม่ระบุชื่อ") + " · " + t;
+      const body = document.createElement("div"); body.className = "msg"; body.textContent = v.text || "";
+      card.append(meta, body); listEl.appendChild(card);
     });
-    firstLoad = false;
-  }
+    first = false; setLive(true, "สด · อัปเดตอัตโนมัติ");
+  }, () => { setLive(false, "เชื่อมต่อไม่ได้"); note("อ่านประกาศไม่ได้ ตรวจสอบ config และ Rules"); });
 
-  function setLive(on, label){
-    liveEl.classList.toggle("on", on); liveText.textContent = label;
-  }
+  const check = () => { $("count").textContent = textEl.value.length + " / 500"; sendEl.disabled = !textEl.value.trim(); };
+  textEl.addEventListener("input", check);
 
-  function start(db, user){
-    var col = db.collection("announcements");
-    try { canEdit = !!(user && user.canEdit && user.canEdit()); } catch(e){}
-    $("compose").hidden = false;
-
-    timer = setTimeout(function(){ setLive(false, "เชื่อมต่อช้า…"); }, 10000);
-    col.orderBy("ts","desc").limit(50).onSnapshot(function(snap){
-      clearTimeout(timer);
-      render(snap.docs, col);
-      setLive(true, "สด · อัปเดตอัตโนมัติ");
-    }, function(){
-      clearTimeout(timer);
-      setLive(false, "เชื่อมต่อไม่ได้");
-      listEl.innerHTML = ""; var p = document.createElement("p"); p.className = "note";
-      p.textContent = "อ่านประกาศไม่ได้ในตอนนี้"; listEl.appendChild(p);
-    });
-
-    function check(){
-      var n = textEl.value.length; $("count").textContent = n + " / 500";
-      sendEl.disabled = !textEl.value.trim();
+  sendEl.onclick = async () => {
+    const text = textEl.value.trim(); if (!text) return;
+    const name = nameEl.value.trim();
+    localStorage.setItem("ann-name", name);
+    sendEl.disabled = true; errEl.textContent = "";
+    try {
+      await addDoc(col, { text, name, ts: serverTimestamp() });
+      textEl.value = ""; check();
+    } catch (e) {
+      errEl.textContent = "ส่งไม่สำเร็จ ลองใหม่อีกครั้ง"; sendEl.disabled = false;
     }
-    textEl.addEventListener("input", check);
-
-    sendEl.onclick = function(){
-      var text = textEl.value.trim(); if(!text) return;
-      var name = nameEl.value.trim();
-      try { localStorage.setItem("ann-name", name); } catch(e){}
-      sendEl.disabled = true; errEl.textContent = "";
-      col.add({text:text, name:name, ts:Date.now()}).then(function(){
-        textEl.value = ""; check();
-      }).catch(function(){
-        errEl.textContent = "ส่งไม่สำเร็จ (บัญชีนี้อาจไม่มีสิทธิ์โพสต์)"; sendEl.disabled = false;
-      });
-    };
-  }
-
-  Promise.all([window.claude.use("db"), window.claude.use("user")]).then(function(r){
-    if(!r[0]){
-      setLive(false, "ออฟไลน์");
-      listEl.innerHTML = ""; var p = document.createElement("p"); p.className = "note";
-      p.textContent = "ต้องเข้าสู่ระบบเพื่อดูและโพสต์ประกาศ"; listEl.appendChild(p);
-      return;
-    }
-    start(r[0], r[1]);
-  }).catch(function(){
-    setLive(false, "ออฟไลน์");
-  });
-})();
+  };
+}
 </script>
 </body>
 </html>
