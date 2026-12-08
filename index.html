@@ -438,7 +438,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     <div class="ahead">
       <h3 id="adTitle">ADMIN PANEL</h3>
       <div class="aact">
-        <button class="abtn ghostb" id="adReset" type="button">คืนค่าเริ่มต้น</button>
+        <button class="abtn ghostb" id="adReset" type="button">ปิดเมนู</button>
         <button class="abtn" id="adOut" type="button">ออกจากระบบ</button>
       </div>
     </div>
@@ -712,7 +712,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   function openAdmin() { renderAdmin(); document.body.classList.add("aopen"); ad.classList.add("open"); ad.setAttribute("aria-hidden", "false"); adName.focus(); }
   function closeAdmin() { cancelEdit(); document.body.classList.remove("aopen"); ad.classList.remove("open"); ad.setAttribute("aria-hidden", "true"); }
   document.getElementById("adOut").addEventListener("click", function () { forgetDevice(); closeAdmin(); });
-  document.getElementById("adReset").addEventListener("click", function () { cancelEdit(); MEMBERS = DEFAULT_MEMBERS.slice(); saveMembers(); renderMembers(); renderAdmin(); });
+  document.getElementById("adReset").addEventListener("click", closeAdmin);
   adPhoto.addEventListener("change", function () {
     pendingImg = ""; var f = adPhoto.files && adPhoto.files[0]; if (!f) return;
     var rd = new FileReader();
