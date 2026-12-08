@@ -488,7 +488,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   ov.addEventListener("click", function (e) { if (e.target === ov) closeM(); });
 
   // ---- Supabase: fill in both values to share members online in real time (leave empty = local-only mode) ----
-  var SUPABASE_URL = "", SUPABASE_KEY = "";
+  var SUPABASE_URL = "https://boifjxzgnbtyvlwwmsgm.supabase.co", SUPABASE_KEY = "sb_publishable_pCdX7koW0hq5yTKdWCymHA_TBKy6BV3";
   var sb = null;
   try { if (SUPABASE_URL && SUPABASE_KEY && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (err) { sb = null; }
 
