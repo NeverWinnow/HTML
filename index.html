@@ -462,7 +462,6 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function () {
   // Typing effect: types, holds, deletes, repeats
@@ -480,6 +479,11 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     })();
   }
 
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+(function () {
   // Developer modal
   var ov = document.getElementById("overlay"), openBtn = document.getElementById("openDev"), closeBtn = document.getElementById("closeDev");
   function openM() { ov.classList.add("open"); ov.setAttribute("aria-hidden", "false"); closeBtn.focus(); }
@@ -492,7 +496,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   // ---- Supabase: fill in both values to share members online in real time (leave empty = local-only mode) ----
   var SUPABASE_URL = "https://boifjxzgnbtyvlwwmsgm.supabase.co", SUPABASE_KEY = "sb_publishable_pCdX7koW0hq5yTKdWCymHA_TBKy6BV3";
   var sb = null;
-  try { if (SUPABASE_URL && SUPABASE_KEY && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (err) { sb = null; }
+  try { if (SUPABASE_URL && SUPABASE_KEY && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (err) { sb = null; console.error("Supabase init:", err); }
 
   // ---- Members page (edit this list: role = founder | leader | member; img = photo URL or data: URI) ----
   var MEMBERS = [
@@ -563,7 +567,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   function loadMembers() {
     if (!sb) return;
     sb.from("members").select("*").order("sort", { ascending: true }).order("id", { ascending: true }).then(function (r) {
-      if (r.error) return;
+      if (r.error) { console.error("Supabase select:", r.error); mList.textContent = ""; mList.appendChild(mk("p", "mempty", "โหลดรายชื่อไม่สำเร็จ: " + r.error.message)); return; }
       MEMBERS = (r.data || []).map(function (m) { return { id: m.id, role: m.role, name: m.name, title: m.title || "", img: m.img || "", links: m.links || {}, sort: m.sort || 0 }; });
       renderMembers(); if (ad.classList.contains("open")) renderAdmin();
     });
@@ -585,10 +589,12 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   function openLogin() { lmsg.textContent = ""; lo.classList.add("open"); lo.setAttribute("aria-hidden", "false"); lu.focus(); }
   function closeLogin() { lo.classList.remove("open"); lo.setAttribute("aria-hidden", "true"); lp.value = ""; }
   var authed = false;
-  if (sb) {
-    document.getElementById("lr").parentNode.hidden = true;
-    document.querySelector('label[for="lu"]').textContent = "Email"; lu.placeholder = "กรอกอีเมลแอดมิน";
-  }
+  try {
+    if (sb) {
+      document.getElementById("lr").parentNode.hidden = true;
+      document.querySelector('label[for="lu"]').textContent = "Email"; lu.placeholder = "กรอกอีเมลแอดมิน";
+    }
+  } catch (err) { console.error("Supabase UI:", err); }
   document.getElementById("xin").addEventListener("click", function () {
     if (sb) { sb.auth.getSession().then(function (r) { if (r.data && r.data.session) openAdmin(); else openLogin(); }); return; }
     if (authed) { openAdmin(); return; }
@@ -825,21 +831,18 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     dBtn.href = d ? d.url : dDefault;
   }
   renderLinks();
-  if (sb) {
-    loadMembers();
-    sb.channel("members-live").on("postgres_changes", { event: "*", schema: "public", table: "members" }, loadMembers).subscribe();
-  }
+  try {
+    if (sb) {
+      loadMembers();
+      sb.channel("members-live").on("postgres_changes", { event: "*", schema: "public", table: "members" }, loadMembers).subscribe();
+    }
+  } catch (err) { console.error("Supabase load:", err); }
 
+})();
+</script>
+<script>
+(function () {
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   // Snow falling straight down from the top
   var c = document.getElementById("snow"), x = c.getContext("2d"), W, H, dpr, flakes = [], raf = 0;
-  function size() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = c.clientWidth; H = c.clientHeight;
-    c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var n = Math.round(Math.min(160, W * H / 9000));
-    while (flakes.length < n) flakes.push(make(true));
-    flakes.length = n;
-  }
-  function make(anywhere) {
-    return { x: Math.random() * W, y: anywhere ? Math.random() * H : -10,
-             r: Math.random() * 2.2 + .6, v: Math.random() * 0.9 + .4, o: Math.ran
+  func
