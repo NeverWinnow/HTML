@@ -567,7 +567,11 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       lu = document.getElementById("lu"), lp = document.getElementById("lp"), lmsg = document.getElementById("lmsg");
   function openLogin() { lmsg.textContent = ""; lo.classList.add("open"); lo.setAttribute("aria-hidden", "false"); lu.focus(); }
   function closeLogin() { lo.classList.remove("open"); lo.setAttribute("aria-hidden", "true"); lp.value = ""; }
-  document.getElementById("xin").addEventListener("click", openLogin);
+  var authed = false;
+  document.getElementById("xin").addEventListener("click", function () {
+    if (authed) { openAdmin(); return; }
+    isRemembered().then(function (ok) { if (ok) { authed = true; openAdmin(); } else openLogin(); });
+  });
   document.getElementById("loginClose").addEventListener("click", closeLogin);
   lo.addEventListener("click", function (e) { if (e.target === lo) closeLogin(); });
   // Admin check: only a SHA-256 of "salt|user|pass" is kept in the page, never the password itself.
@@ -621,12 +625,10 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     });
   }
   function forgetDevice() { try { localStorage.removeItem(REM_KEY); } catch (err) {} }
-  function autoLogin() {
+  function isRemembered() {
     var r; try { r = JSON.parse(localStorage.getItem(REM_KEY) || "null"); } catch (err) { r = null; }
-    if (!r || typeof r.t !== "string" || typeof r.exp !== "number" || r.exp < Date.now()) { if (r) forgetDevice(); return; }
-    remSig(r.t, r.exp).then(function (sig) {
-      if (sig === r.sig) openAdmin(); else forgetDevice();
-    });
+    if (!r || typeof r.t !== "string" || typeof r.exp !== "number" || r.exp < Date.now()) { if (r) forgetDevice(); return Promise.resolve(false); }
+    return remSig(r.t, r.exp).then(function (sig) { if (sig === r.sig) return true; forgetDevice(); return false; });
   }
   function bad(msg) {
     lmsg.textContent = msg; lf.classList.remove("shake"); void lf.offsetWidth; lf.classList.add("shake");
@@ -639,7 +641,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     sha256("alwaysG|" + uv + "|" + pv).then(function (h) {
       return h === ADMIN_HASH || pv.trim() === pv ? h : sha256("alwaysG|" + uv + "|" + pv.trim());
     }).then(function (h) {
-      if (h === ADMIN_HASH) { fails = 0; lu.value = ""; if (document.getElementById("lr").checked) rememberDevice(); else forgetDevice(); closeLogin(); openAdmin(); }
+      if (h === ADMIN_HASH) { fails = 0; authed = true; lu.value = ""; if (document.getElementById("lr").checked) rememberDevice(); else forgetDevice(); closeLogin(); openAdmin(); }
       else { if (++fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; } bad("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"); }
     });
   });
@@ -711,7 +713,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   }
   function openAdmin() { renderAdmin(); document.body.classList.add("aopen"); ad.classList.add("open"); ad.setAttribute("aria-hidden", "false"); adName.focus(); }
   function closeAdmin() { cancelEdit(); document.body.classList.remove("aopen"); ad.classList.remove("open"); ad.setAttribute("aria-hidden", "true"); }
-  document.getElementById("adOut").addEventListener("click", function () { forgetDevice(); closeAdmin(); });
+  document.getElementById("adOut").addEventListener("click", function () { authed = false; forgetDevice(); closeAdmin(); });
   document.getElementById("adReset").addEventListener("click", closeAdmin);
   adPhoto.addEventListener("change", function () {
     pendingImg = ""; var f = adPhoto.files && adPhoto.files[0]; if (!f) return;
@@ -764,7 +766,6 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     dBtn.href = d ? d.url : dDefault;
   }
   renderLinks();
-  autoLogin();
 
   // Snow falling straight down from the top
   var c = document.getElementById("snow"), x = c.getContext("2d"), W, H, dpr, flakes = [], raf = 0;
