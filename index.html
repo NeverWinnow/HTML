@@ -442,6 +442,9 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
         <button class="abtn" id="adReset" type="button">ปิดเมนู</button>
       </div>
     </div>
+    <div class="asec">เผยแพร่ให้ทุกคนเห็น</div>
+    <button class="abtn" id="adPublish" type="button">ดาวน์โหลดไฟล์เว็บที่อัปเดตแล้ว</button>
+    <p class="anote" id="pubNote">แก้รายชื่อเสร็จแล้วกดปุ่มนี้ จะได้ไฟล์เว็บใหม่ นำไปอัปโหลดทับไฟล์เดิมบนโฮสต์ ทุกคนจะเห็นเมื่อเปิดหรือรีเฟรชเว็บ</p>
     <div class="asec" id="adSecTitle">เพิ่มสมาชิก</div>
     <form class="aform" id="adForm" novalidate>
       <label>ชื่อสมาชิก<input id="adName" type="text" maxlength="40" placeholder="เช่น John Always"></label>
@@ -460,6 +463,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   </section>
 </div>
 
+<script type="application/json" id="siteData">null</script>
 <script>
 (function () {
   // Typing effect: types, holds, deletes, repeats
@@ -496,7 +500,13 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     { role: "member", name: "Member Name 3", title: "สมาชิก", img: "" }
   ];
   var DEFAULT_MEMBERS = MEMBERS.slice();
-  try { var saved = JSON.parse(localStorage.getItem("ag_members") || "null"); if (Array.isArray(saved)) MEMBERS = saved; } catch (err) {}
+  var SITE = null; try { SITE = JSON.parse(document.getElementById("siteData").textContent); } catch (err) {}
+  if (SITE && Array.isArray(SITE.members)) MEMBERS = SITE.members;
+  var baseV = SITE && SITE.v ? String(SITE.v) : "";
+  try {
+    var saved = JSON.parse(localStorage.getItem("ag_members") || "null");
+    if (Array.isArray(saved) && (localStorage.getItem("ag_base") || "") === baseV) MEMBERS = saved;
+  } catch (err) {}
   var ROLES = {
     founder: { label: "Founder", svg: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5L3 8z"/>' },
     leader:  { label: "Leader",  svg: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/>' },
@@ -661,7 +671,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       adRmImg = document.getElementById("adRmImg"), adRmImgWrap = document.getElementById("adRmImgWrap"), adSubmit = document.getElementById("adSubmit"),
       adCancel = document.getElementById("adCancel"), adSecTitle = document.getElementById("adSecTitle"), editIdx = -1;
   function saveMembers() {
-    try { localStorage.setItem("ag_members", JSON.stringify(MEMBERS)); adNote.textContent = "บันทึกแล้ว (เฉพาะเบราว์เซอร์เครื่องนี้)"; }
+    try { localStorage.setItem("ag_members", JSON.stringify(MEMBERS)); localStorage.setItem("ag_base", baseV); adNote.textContent = "บันทึกแล้ว (ยังเห็นเฉพาะเครื่องนี้ กด \"ดาวน์โหลดไฟล์เว็บที่อัปเดตแล้ว\" เพื่อให้ทุกคนเห็น)"; }
     catch (err) { adNote.textContent = "บันทึกไม่สำเร็จ รูปอาจใหญ่เกินไปหรือเบราว์เซอร์ปิดการจัดเก็บ"; }
   }
   function renderAdmin() {
@@ -715,6 +725,20 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   function closeAdmin() { cancelEdit(); document.body.classList.remove("aopen"); ad.classList.remove("open"); ad.setAttribute("aria-hidden", "true"); }
   document.getElementById("adOut").addEventListener("click", function () { authed = false; forgetDevice(); closeAdmin(); });
   document.getElementById("adReset").addEventListener("click", closeAdmin);
+  document.getElementById("adPublish").addEventListener("click", function () {
+    var note = document.getElementById("pubNote");
+    note.textContent = "กำลังเตรียมไฟล์...";
+    fetch(location.href.split("#")[0], { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("fetch"); return r.text(); }).then(function (html) {
+      var data = JSON.stringify({ v: Date.now(), members: MEMBERS, links: LINKS }).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+      var re = /(<script type="application\/json" id="siteData">)[\s\S]*?(<\/script>)/;
+      if (!re.test(html)) throw new Error("tag");
+      html = html.replace(re, function (m, a, b) { return a + data + b; });
+      var name = (location.pathname.split("/").pop() || ""); if (!/\.html?$/i.test(name)) name = "index.html";
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      note.textContent = "ดาวน์โหลดแล้ว (" + name + ") นำไฟล์นี้ไปอัปโหลดทับไฟล์เดิมบนโฮสต์ แล้วทุกคนจะเห็นรายชื่อล่าสุด";
+    }).catch(function () { note.textContent = "สร้างไฟล์ไม่สำเร็จ ต้องเปิดเว็บจากลิงก์จริงบนโฮสต์ (เปิดไฟล์ในเครื่องใช้ปุ่มนี้ไม่ได้)"; });
+  });
   adPhoto.addEventListener("change", function () {
     pendingImg = ""; var f = adPhoto.files && adPhoto.files[0]; if (!f) return;
     var rd = new FileReader();
@@ -752,6 +776,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   var PLAT = { instagram: "Instagram", tiktok: "TikTok", discord: "Discord" };
   var LINKS = [];
   try { var sl = JSON.parse(localStorage.getItem("ag_links") || "null"); if (Array.isArray(sl)) LINKS = sl; } catch (err) {}
+  if (SITE && Array.isArray(SITE.links)) LINKS = SITE.links;
   var socEl = document.getElementById("socials"), dBtn = document.getElementById("discordBtn"), dDefault = dBtn.getAttribute("href");
   function renderLinks() {
     socEl.textContent = "";
