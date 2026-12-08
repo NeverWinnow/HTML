@@ -239,6 +239,8 @@ body.mopen .stage { visibility: hidden; }
 }
 .lmodal input::placeholder { color: #666; }
 .lmodal input:focus-visible { outline: 2px solid #2d7cff; outline-offset: 1px; }
+.lmodal label.lchk { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--fg); cursor: pointer; }
+.lmodal label.lchk input { width: 16px; height: 16px; padding: 0; margin: 0; accent-color: #fff; }
 .lmsg { min-height: 16px; margin: 4px 0 0; font-size: 11px; color: #ffb4b4; }
 .lbtn {
   margin-top: 2px; padding: 12px; border: 0; border-radius: 10px; cursor: pointer;
@@ -425,6 +427,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     <input id="lu" name="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="กรอกชื่อผู้ใช้">
     <label for="lp">Password</label>
     <input id="lp" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="กรอกรหัสผ่าน">
+    <label class="lchk"><input id="lr" type="checkbox" checked>จดจำอุปกรณ์นี้ (เข้าสู่ระบบอัตโนมัติ)</label>
     <p class="lmsg" id="lmsg" role="status"></p>
     <button class="lbtn" type="submit">LOGIN</button>
   </form>
@@ -454,19 +457,6 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     </form>
     <p class="anote" id="adNote">ข้อมูลที่แก้บันทึกในเบราว์เซอร์เครื่องนี้เท่านั้น คนอื่นจะยังไม่เห็นการเปลี่ยนแปลง</p>
     <ul class="alist" id="adList"></ul>
-    <div class="asec">ลิงก์ติดต่อ</div>
-    <form class="aform" id="lkForm" novalidate>
-      <div class="seg" role="radiogroup" aria-label="แพลตฟอร์ม"><span class="segcap">แพลตฟอร์ม</span><div class="segrow">
-        <label class="opt"><input type="radio" name="lkP" value="instagram" checked><span>Instagram</span></label>
-        <label class="opt"><input type="radio" name="lkP" value="tiktok"><span>TikTok</span></label>
-        <label class="opt"><input type="radio" name="lkP" value="discord"><span>Discord</span></label>
-      </div></div>
-      <label class="full">ลิงก์ (ขึ้นต้นด้วย https://)<input id="lkUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://instagram.com/ชื่อคุณ"></label>
-      <label class="full">โลโก้ของลิงก์นี้ (ไฟล์ภาพ PNG, JPG หรือ SVG)<input id="lkLogo" type="file" accept="image/*"></label>
-      <button class="go full" type="submit">เพิ่มลิงก์</button>
-    </form>
-    <p class="anote" id="lkNote">ใช้โลโก้สีขาวพื้นโปร่งใสจะเห็นชัดบนพื้นดำ ถ้าไม่ใส่โลโก้ จะแสดงเป็นปุ่มชื่อแพลตฟอร์มแทน</p>
-    <ul class="alist" id="lkList"></ul>
   </section>
 </div>
 
@@ -618,6 +608,26 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     }
     return Promise.resolve(sha256js(t));
   }
+  // Remember this device: a random token + signature kept in localStorage for 30 days.
+  // Client-side convenience only (anyone with devtools can bypass it); real protection needs a server.
+  var REM_KEY = "ag_remember", REM_MS = 30 * 24 * 60 * 60 * 1000;
+  function remSig(t, exp) { return sha256("remember|" + t + "|" + exp + "|" + ADMIN_HASH); }
+  function rememberDevice() {
+    var a = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else for (var i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256);
+    var t = Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""), exp = Date.now() + REM_MS;
+    remSig(t, exp).then(function (sig) {
+      try { localStorage.setItem(REM_KEY, JSON.stringify({ t: t, exp: exp, sig: sig })); } catch (err) {}
+    });
+  }
+  function forgetDevice() { try { localStorage.removeItem(REM_KEY); } catch (err) {} }
+  function autoLogin() {
+    var r; try { r = JSON.parse(localStorage.getItem(REM_KEY) || "null"); } catch (err) { r = null; }
+    if (!r || typeof r.t !== "string" || typeof r.exp !== "number" || r.exp < Date.now()) { if (r) forgetDevice(); return; }
+    remSig(r.t, r.exp).then(function (sig) {
+      if (sig === r.sig) openAdmin(); else forgetDevice();
+    });
+  }
   function bad(msg) {
     lmsg.textContent = msg; lf.classList.remove("shake"); void lf.offsetWidth; lf.classList.add("shake");
   }
@@ -629,7 +639,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     sha256("alwaysG|" + uv + "|" + pv).then(function (h) {
       return h === ADMIN_HASH || pv.trim() === pv ? h : sha256("alwaysG|" + uv + "|" + pv.trim());
     }).then(function (h) {
-      if (h === ADMIN_HASH) { fails = 0; lu.value = ""; closeLogin(); openAdmin(); }
+      if (h === ADMIN_HASH) { fails = 0; lu.value = ""; if (document.getElementById("lr").checked) rememberDevice(); else forgetDevice(); closeLogin(); openAdmin(); }
       else { if (++fails >= 5) { lockUntil = Date.now() + 30000; fails = 0; } bad("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"); }
     });
   });
@@ -699,9 +709,9 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     });
     return ok ? out : null;
   }
-  function openAdmin() { renderAdmin(); renderAdminLinks(); document.body.classList.add("aopen"); ad.classList.add("open"); ad.setAttribute("aria-hidden", "false"); adName.focus(); }
+  function openAdmin() { renderAdmin(); document.body.classList.add("aopen"); ad.classList.add("open"); ad.setAttribute("aria-hidden", "false"); adName.focus(); }
   function closeAdmin() { cancelEdit(); document.body.classList.remove("aopen"); ad.classList.remove("open"); ad.setAttribute("aria-hidden", "true"); }
-  document.getElementById("adOut").addEventListener("click", closeAdmin);
+  document.getElementById("adOut").addEventListener("click", function () { forgetDevice(); closeAdmin(); });
   document.getElementById("adReset").addEventListener("click", function () { cancelEdit(); MEMBERS = DEFAULT_MEMBERS.slice(); saveMembers(); renderMembers(); renderAdmin(); });
   adPhoto.addEventListener("change", function () {
     pendingImg = ""; var f = adPhoto.files && adPhoto.files[0]; if (!f) return;
@@ -740,13 +750,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   var PLAT = { instagram: "Instagram", tiktok: "TikTok", discord: "Discord" };
   var LINKS = [];
   try { var sl = JSON.parse(localStorage.getItem("ag_links") || "null"); if (Array.isArray(sl)) LINKS = sl; } catch (err) {}
-  var socEl = document.getElementById("socials"), dBtn = document.getElementById("discordBtn"), dDefault = dBtn.getAttribute("href"),
-      lkForm = document.getElementById("lkForm"), lkUrl = document.getElementById("lkUrl"), lkLogo = document.getElementById("lkLogo"),
-      lkNote = document.getElementById("lkNote"), lkList = document.getElementById("lkList"), pendingLogo = "";
-  function saveLinks() {
-    try { localStorage.setItem("ag_links", JSON.stringify(LINKS)); lkNote.textContent = "บันทึกแล้ว (เฉพาะเบราว์เซอร์เครื่องนี้)"; }
-    catch (err) { lkNote.textContent = "บันทึกไม่สำเร็จ โลโก้อาจใหญ่เกินไปหรือเบราว์เซอร์ปิดการจัดเก็บ"; }
-  }
+  var socEl = document.getElementById("socials"), dBtn = document.getElementById("discordBtn"), dDefault = dBtn.getAttribute("href");
   function renderLinks() {
     socEl.textContent = "";
     LINKS.forEach(function (l) {
@@ -759,47 +763,11 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     var d = LINKS.filter(function (l) { return l.platform === "discord"; })[0];
     dBtn.href = d ? d.url : dDefault;
   }
-  function renderAdminLinks() {
-    lkList.textContent = "";
-    LINKS.forEach(function (l, i) {
-      var li = mk("li"), th = mk("div", "thumb contain"), who = mk("div", "who"), del = mk("button", "del", "ลบ");
-      if (l.logo) th.style.backgroundImage = "url(" + l.logo + ")";
-      who.appendChild(mk("b", null, PLAT[l.platform])); who.appendChild(mk("span", null, l.url));
-      del.type = "button"; del.setAttribute("aria-label", "ลบลิงก์ " + PLAT[l.platform]);
-      del.addEventListener("click", function () { LINKS.splice(i, 1); saveLinks(); renderLinks(); renderAdminLinks(); });
-      li.appendChild(th); li.appendChild(who); li.appendChild(del); lkList.appendChild(li);
-    });
-  }
-  lkLogo.addEventListener("change", function () {
-    pendingLogo = ""; var f = lkLogo.files && lkLogo.files[0]; if (!f) return;
-    var rd = new FileReader();
-    rd.onload = function () {
-      if (f.type === "image/svg+xml") { if (rd.result.length < 150000) pendingLogo = rd.result; else lkNote.textContent = "ไฟล์ SVG ใหญ่เกินไป"; return; }
-      var im = new Image();
-      im.onload = function () {
-        var r = Math.min(1, 96 / Math.max(im.width, im.height)), w = Math.max(1, Math.round(im.width * r)), h = Math.max(1, Math.round(im.height * r));
-        var cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(im, 0, 0, w, h);
-        pendingLogo = cv.toDataURL("image/png");
-      };
-      im.src = rd.result;
-    };
-    rd.readAsDataURL(f);
-  });
-  lkForm.addEventListener("submit", function (e) {
-    e.preventDefault();
-    var url = lkUrl.value.trim();
-    if (!/^https:\/\/[^\s]+\.[^\s]+$/i.test(url)) { lkNote.textContent = "ลิงก์ต้องขึ้นต้นด้วย https:// และเป็นลิงก์ที่ถูกต้อง"; lkUrl.focus(); return; }
-    var p = lkForm.querySelector('input[name="lkP"]:checked').value;
-    LINKS = LINKS.filter(function (l) { return l.platform !== p; });
-    LINKS.push({ platform: p, url: url, logo: pendingLogo });
-    var order = ["instagram", "tiktok", "discord"];
-    LINKS.sort(function (a, b) { return order.indexOf(a.platform) - order.indexOf(b.platform); });
-    pendingLogo = ""; lkForm.reset(); saveLinks(); renderLinks(); renderAdminLinks();
-  });
   renderLinks();
+  autoLogin();
 
   // Snow falling straight down from the top
-  var c = document.getElementById("snow"), x = c.getContext("2d"), W, H, dpr, flakes = [];
+  var c = document.getElementById("snow"), x = c.getContext("2d"), W, H, dpr, flakes = [], raf = 0;
   function size() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = c.clientWidth; H = c.clientHeight;
@@ -822,10 +790,20 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       x.beginPath(); x.arc(f.x, f.y, f.r, 0, 6.2832); x.fill();
     }
     x.globalAlpha = 1;
-    if (!reduce) requestAnimationFrame(draw);
+    raf = reduce ? 0 : requestAnimationFrame(draw);
+  }
+  // Restart cleanly whenever the tab comes back: resetting the canvas clears leftover streaks,
+  // and cancelling the old frame guarantees only one animation loop is ever running.
+  function startSnow() {
+    cancelAnimationFrame(raf);
+    flakes.length = 0; size(); draw();
   }
   window.addEventListener("resize", size);
-  size(); draw();
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) cancelAnimationFrame(raf); else startSnow();
+  });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) startSnow(); });
+  startSnow();
 })();
 </script>
 </body>
