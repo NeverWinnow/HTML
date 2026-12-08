@@ -460,7 +460,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       <label class="full">แสดงถึงวันที่ / เวลา<input id="anExp" type="datetime-local"></label>
       <button class="go full" type="submit">โพสต์ประกาศ</button>
     </form>
-    <p class="anote" id="anNote">ประกาศจะขึ้นทุกครั้งที่เปิดเว็บ จนกว่าจะถึงเวลาหมดอายุ</p>
+    <p class="anote" id="anNote">มีประกาศได้ 1 อัน โพสต์ใหม่จะแทนที่อันเดิม และขึ้นทุกครั้งที่เปิดเว็บจนกว่าจะหมดอายุ</p>
     <ul class="alist" id="anList"></ul>
   </section>
 </div>
@@ -840,7 +840,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     return ANNS.filter(function (a) { return new Date(a.expires_at).getTime() > now; });
   }
   function showAnn() {
-    var list = annActive(); if (!list.length) return;
+    var list = annActive().slice(0, 1); if (!list.length) return;
     annBody.textContent = "";
     list.forEach(function (a) {
       var box = mk("article", "annitem");
@@ -916,15 +916,17 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     if (sb) {
       var btn = anForm.querySelector(".go"); btn.disabled = true; anNote.textContent = "กำลังบันทึก...";
       (anImg ? uploadPhoto(anImg) : Promise.resolve("")).then(function (url) {
-        return sb.from("announcements").insert({ title: title, body: body, img: url || "", expires_at: iso });
+        return sb.from("announcements").insert({ title: title, body: body, img: url || "", expires_at: iso }).select("id").single();
       }).then(function (r) {
-        btn.disabled = false;
-        if (r && r.error) { anNote.textContent = "บันทึกไม่สำเร็จ: " + r.error.message; return; }
-        done(); anNote.textContent = "โพสต์แล้ว ทุกคนเห็นทันที"; loadAnns(false);
+        if (r && r.error) { btn.disabled = false; anNote.textContent = "บันทึกไม่สำเร็จ: " + r.error.message; return; }
+        return sb.from("announcements").delete().neq("id", r.data.id).then(function () {
+          btn.disabled = false;
+          done(); anNote.textContent = "โพสต์แล้ว (แทนที่ประกาศเดิม) ทุกคนเห็นทันที"; loadAnns(false);
+        });
       }).catch(function (err) { btn.disabled = false; anNote.textContent = "บันทึกไม่สำเร็จ: " + ((err && err.message) || err); });
       return;
     }
-    ANNS.unshift({ id: Date.now(), title: title, body: body, img: anImg, expires_at: iso });
+    ANNS = [{ id: Date.now(), title: title, body: body, img: anImg, expires_at: iso }];
     done(); saveAnns(); renderAnnAdmin();
   });
 
