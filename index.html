@@ -442,9 +442,6 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
         <button class="abtn" id="adReset" type="button">ปิดเมนู</button>
       </div>
     </div>
-    <div class="asec">เผยแพร่ให้ทุกคนเห็น</div>
-    <button class="abtn" id="adPublish" type="button">ดาวน์โหลดไฟล์เว็บที่อัปเดตแล้ว</button>
-    <p class="anote" id="pubNote">แก้รายชื่อเสร็จแล้วกดปุ่มนี้ จะได้ไฟล์เว็บใหม่ นำไปอัปโหลดทับไฟล์เดิมบนโฮสต์ ทุกคนจะเห็นเมื่อเปิดหรือรีเฟรชเว็บ</p>
     <div class="asec" id="adSecTitle">เพิ่มสมาชิก</div>
     <form class="aform" id="adForm" novalidate>
       <label>ชื่อสมาชิก<input id="adName" type="text" maxlength="40" placeholder="เช่น John Always"></label>
@@ -463,7 +460,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   </section>
 </div>
 
-<script type="application/json" id="siteData">null</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 (function () {
   // Typing effect: types, holds, deletes, repeats
@@ -490,6 +487,11 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   closeBtn.addEventListener("click", closeM);
   ov.addEventListener("click", function (e) { if (e.target === ov) closeM(); });
 
+  // ---- Supabase: fill in both values to share members online in real time (leave empty = local-only mode) ----
+  var SUPABASE_URL = "", SUPABASE_KEY = "";
+  var sb = null;
+  try { if (SUPABASE_URL && SUPABASE_KEY && window.supabase) sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (err) { sb = null; }
+
   // ---- Members page (edit this list: role = founder | leader | member; img = photo URL or data: URI) ----
   var MEMBERS = [
     { role: "founder", name: "Founder Name", title: "THE BOSS", img: "" },
@@ -500,13 +502,8 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     { role: "member", name: "Member Name 3", title: "สมาชิก", img: "" }
   ];
   var DEFAULT_MEMBERS = MEMBERS.slice();
-  var SITE = null; try { SITE = JSON.parse(document.getElementById("siteData").textContent); } catch (err) {}
-  if (SITE && Array.isArray(SITE.members)) MEMBERS = SITE.members;
-  var baseV = SITE && SITE.v ? String(SITE.v) : "";
-  try {
-    var saved = JSON.parse(localStorage.getItem("ag_members") || "null");
-    if (Array.isArray(saved) && (localStorage.getItem("ag_base") || "") === baseV) MEMBERS = saved;
-  } catch (err) {}
+  if (sb) MEMBERS = [];
+  else try { var saved = JSON.parse(localStorage.getItem("ag_members") || "null"); if (Array.isArray(saved)) MEMBERS = saved; } catch (err) {}
   var ROLES = {
     founder: { label: "Founder", svg: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5L3 8z"/>' },
     leader:  { label: "Leader",  svg: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z"/>' },
@@ -561,6 +558,14 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   mSearch.addEventListener("input", renderMembers);
   onlyLead.addEventListener("change", renderMembers);
   renderMembers();
+  function loadMembers() {
+    if (!sb) return;
+    sb.from("members").select("*").order("sort", { ascending: true }).order("id", { ascending: true }).then(function (r) {
+      if (r.error) return;
+      MEMBERS = (r.data || []).map(function (m) { return { id: m.id, role: m.role, name: m.name, title: m.title || "", img: m.img || "", links: m.links || {}, sort: m.sort || 0 }; });
+      renderMembers(); if (ad.classList.contains("open")) renderAdmin();
+    });
+  }
 
   function showMembers(on) {
     if (on === mEl.classList.contains("open")) return;
@@ -578,7 +583,12 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   function openLogin() { lmsg.textContent = ""; lo.classList.add("open"); lo.setAttribute("aria-hidden", "false"); lu.focus(); }
   function closeLogin() { lo.classList.remove("open"); lo.setAttribute("aria-hidden", "true"); lp.value = ""; }
   var authed = false;
+  if (sb) {
+    document.getElementById("lr").parentNode.hidden = true;
+    document.querySelector('label[for="lu"]').textContent = "Email"; lu.placeholder = "กรอกอีเมลแอดมิน";
+  }
   document.getElementById("xin").addEventListener("click", function () {
+    if (sb) { sb.auth.getSession().then(function (r) { if (r.data && r.data.session) openAdmin(); else openLogin(); }); return; }
     if (authed) { openAdmin(); return; }
     isRemembered().then(function (ok) { if (ok) { authed = true; openAdmin(); } else openLogin(); });
   });
@@ -646,6 +656,12 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   lf.addEventListener("submit", function (e) {
     e.preventDefault();
     if (!lu.value.trim() || !lp.value) { bad("กรอกชื่อผู้ใช้และรหัสผ่านก่อน"); return; }
+    if (sb) {
+      sb.auth.signInWithPassword({ email: lu.value.trim(), password: lp.value }).then(function (r) {
+        if (r.error) bad("อีเมลหรือรหัสผ่านไม่ถูกต้อง"); else { lu.value = ""; closeLogin(); openAdmin(); }
+      });
+      return;
+    }
     if (Date.now() < lockUntil) { bad("ลองผิดหลายครั้ง รอสักครู่แล้วลองใหม่"); return; }
     var uv = lu.value.trim(), pv = lp.value;
     sha256("alwaysG|" + uv + "|" + pv).then(function (h) {
@@ -671,7 +687,7 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       adRmImg = document.getElementById("adRmImg"), adRmImgWrap = document.getElementById("adRmImgWrap"), adSubmit = document.getElementById("adSubmit"),
       adCancel = document.getElementById("adCancel"), adSecTitle = document.getElementById("adSecTitle"), editIdx = -1;
   function saveMembers() {
-    try { localStorage.setItem("ag_members", JSON.stringify(MEMBERS)); localStorage.setItem("ag_base", baseV); adNote.textContent = "บันทึกแล้ว (ยังเห็นเฉพาะเครื่องนี้ กด \"ดาวน์โหลดไฟล์เว็บที่อัปเดตแล้ว\" เพื่อให้ทุกคนเห็น)"; }
+    try { localStorage.setItem("ag_members", JSON.stringify(MEMBERS)); adNote.textContent = "บันทึกแล้ว (เฉพาะเบราว์เซอร์เครื่องนี้)"; }
     catch (err) { adNote.textContent = "บันทึกไม่สำเร็จ รูปอาจใหญ่เกินไปหรือเบราว์เซอร์ปิดการจัดเก็บ"; }
   }
   function renderAdmin() {
@@ -684,7 +700,12 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
       ed.type = "button"; ed.setAttribute("aria-label", "แก้ไข " + m.name);
       ed.addEventListener("click", function () { startEdit(i); });
       del.type = "button"; del.setAttribute("aria-label", "ลบ " + m.name);
-      del.addEventListener("click", function () { cancelEdit(); MEMBERS.splice(i, 1); saveMembers(); renderMembers(); renderAdmin(); });
+      del.addEventListener("click", function () {
+        cancelEdit(); var gone = MEMBERS.splice(i, 1)[0];
+        if (sb) { sb.from("members").delete().eq("id", gone.id).then(function (r) { adNote.textContent = r.error ? "ลบไม่สำเร็จ: " + r.error.message : "ลบแล้ว ทุกคนเห็นทันที"; loadMembers(); }); }
+        else saveMembers();
+        renderMembers(); renderAdmin();
+      });
       li.style.animationDelay = (i * 40) + "ms";
       who.appendChild(b); who.appendChild(sp);
       if (names.length) who.appendChild(mk("span", "lk", names.join(" · ")));
@@ -723,22 +744,8 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   }
   function openAdmin() { renderAdmin(); document.body.classList.add("aopen"); ad.classList.add("open"); ad.setAttribute("aria-hidden", "false"); adName.focus(); }
   function closeAdmin() { cancelEdit(); document.body.classList.remove("aopen"); ad.classList.remove("open"); ad.setAttribute("aria-hidden", "true"); }
-  document.getElementById("adOut").addEventListener("click", function () { authed = false; forgetDevice(); closeAdmin(); });
+  document.getElementById("adOut").addEventListener("click", function () { authed = false; forgetDevice(); if (sb) sb.auth.signOut(); closeAdmin(); });
   document.getElementById("adReset").addEventListener("click", closeAdmin);
-  document.getElementById("adPublish").addEventListener("click", function () {
-    var note = document.getElementById("pubNote");
-    note.textContent = "กำลังเตรียมไฟล์...";
-    fetch(location.href.split("#")[0], { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("fetch"); return r.text(); }).then(function (html) {
-      var data = JSON.stringify({ v: Date.now(), members: MEMBERS, links: LINKS }).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-      var re = /(<script type="application\/json" id="siteData">)[\s\S]*?(<\/script>)/;
-      if (!re.test(html)) throw new Error("tag");
-      html = html.replace(re, function (m, a, b) { return a + data + b; });
-      var name = (location.pathname.split("/").pop() || ""); if (!/\.html?$/i.test(name)) name = "index.html";
-      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([html], { type: "text/html" })); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-      note.textContent = "ดาวน์โหลดแล้ว (" + name + ") นำไฟล์นี้ไปอัปโหลดทับไฟล์เดิมบนโฮสต์ แล้วทุกคนจะเห็นรายชื่อล่าสุด";
-    }).catch(function () { note.textContent = "สร้างไฟล์ไม่สำเร็จ ต้องเปิดเว็บจากลิงก์จริงบนโฮสต์ (เปิดไฟล์ในเครื่องใช้ปุ่มนี้ไม่ได้)"; });
-  });
   adPhoto.addEventListener("change", function () {
     pendingImg = ""; var f = adPhoto.files && adPhoto.files[0]; if (!f) return;
     var rd = new FileReader();
@@ -754,12 +761,38 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     };
     rd.readAsDataURL(f);
   });
+  function uploadPhoto(dataUrl) {
+    return fetch(dataUrl).then(function (r) { return r.blob(); }).then(function (blob) {
+      var path = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".jpg";
+      return sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg" }).then(function (r) {
+        if (r.error) throw r.error;
+        return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
+      });
+    });
+  }
+  function sbSave(name, rv, title, links) {
+    var editing = editIdx > -1 && MEMBERS[editIdx] ? MEMBERS[editIdx] : null, img = editing ? editing.img : "";
+    adSubmit.disabled = true; adNote.textContent = "กำลังบันทึก...";
+    (pendingImg ? uploadPhoto(pendingImg) : Promise.resolve(null)).then(function (url) {
+      if (url) img = url; else if (editing && adRmImg.checked) img = "";
+      var row = { role: rv, name: name, title: title, img: img || "", links: links };
+      if (editing) return sb.from("members").update(row).eq("id", editing.id);
+      row.sort = MEMBERS.reduce(function (a, m) { return Math.max(a, m.sort || 0); }, 0) + 1;
+      return sb.from("members").insert(row);
+    }).then(function (r) {
+      adSubmit.disabled = false;
+      if (r && r.error) { adNote.textContent = "บันทึกไม่สำเร็จ: " + r.error.message; return; }
+      if (editing) cancelEdit(); else { pendingImg = ""; adForm.reset(); }
+      adNote.textContent = "บันทึกแล้ว ทุกคนเห็นทันที"; loadMembers();
+    }).catch(function (e) { adSubmit.disabled = false; adNote.textContent = "บันทึกไม่สำเร็จ: " + ((e && e.message) || e); });
+  }
   adForm.addEventListener("submit", function (e) {
     e.preventDefault();
     var name = adName.value.trim();
     if (!name) { adNote.textContent = "กรอกชื่อสมาชิกก่อน"; adName.focus(); return; }
     var links = readLinks(); if (!links) return;
     var rv = adForm.querySelector('input[name="adRoleR"]:checked').value, title = adTitleIn.value.trim() || ROLES[rv].label.toUpperCase();
+    if (sb) { sbSave(name, rv, title, links); return; }
     if (editIdx > -1 && MEMBERS[editIdx]) {
       var m = MEMBERS[editIdx];
       m.name = name; m.role = rv; m.title = title; m.links = links;
@@ -776,7 +809,6 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
   var PLAT = { instagram: "Instagram", tiktok: "TikTok", discord: "Discord" };
   var LINKS = [];
   try { var sl = JSON.parse(localStorage.getItem("ag_links") || "null"); if (Array.isArray(sl)) LINKS = sl; } catch (err) {}
-  if (SITE && Array.isArray(SITE.links)) LINKS = SITE.links;
   var socEl = document.getElementById("socials"), dBtn = document.getElementById("discordBtn"), dDefault = dBtn.getAttribute("href");
   function renderLinks() {
     socEl.textContent = "";
@@ -791,6 +823,10 @@ body.aopen .stage, body.aopen .members, body.aopen #overlay { visibility: hidden
     dBtn.href = d ? d.url : dDefault;
   }
   renderLinks();
+  if (sb) {
+    loadMembers();
+    sb.channel("members-live").on("postgres_changes", { event: "*", schema: "public", table: "members" }, loadMembers).subscribe();
+  }
 
   // Snow falling straight down from the top
   var c = document.getElementById("snow"), x = c.getContext("2d"), W, H, dpr, flakes = [], raf = 0;
